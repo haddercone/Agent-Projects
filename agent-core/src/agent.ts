@@ -1,12 +1,19 @@
 import { llm } from "./llm.js";
 import { summarize, fixGrammar } from "./action.js";
+import { execute, parseDecision } from "./helpers.js";
 
-interface descisionType {
-    action: "summarize" | "fix_grammer"
+const MAX_RETRIES = 3;
+
+export type action = "summarize" | "fix_grammer" | "unknown"
+
+export interface decisionType {
+    action: action
 }
 
-export async function agent(input:string) {
-    const descisionRaw = await llm(`
+export async function agent(input: string) {
+
+    for (let retry = 0; retry < MAX_RETRIES; retry++) {
+        const raw = await llm(`
         Choose one option:
         Actions:
         - summarize
@@ -15,32 +22,27 @@ export async function agent(input:string) {
         Respond ONLY as JSON:
         {"action": "summarize" | "fix_grammer"}
 
+        If you are unsure, respond with:
+        { "action": "unknown" }
+
         Input: 
         ${input}
 
         `)
-        
-    let descision: descisionType;
-    try {
-        descision = JSON.parse(descisionRaw);
-    } catch {
-        throw new Error("wrong JSON from LLM")
+        const decision = parseDecision(raw)
+
+        if (decision) {
+            return execute(decision.action, input)
+        }
+        console.warn(`Retry ${retry}: invalid LLM output`);
     }
 
-    switch(descision.action) {
-        case "summarize":
-            return summarize(input)
-        case "fix_grammer":
-            return fixGrammar(input);
-        default:
-            throw new Error(
-                "Unknown action"
-            )
-    }
+    throw new Error("Agent failed after reties")
+
+
 }
 
-
-agent("sumairze and fx the grammer").then((result) => {
-  console.log("AGENT OUTPUT:");
-  console.log(result);
+agent("fix the grammer").then((result) => {
+    console.log("AGENT OUTPUT:");
+    console.log(result);
 });
