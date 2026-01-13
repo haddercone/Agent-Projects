@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/agent.js"
+    "start": "node dist/agent.js",
+    "dev": "npm run build && npm start"
   },
   "keywords": [],
   "author": "",

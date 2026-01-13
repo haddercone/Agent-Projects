@@ -1,40 +1,56 @@
-import { llm } from "./llm.js";
-import { summarize, fixGrammar } from "./action.js";
+import getprompt from "./getprompt.js";
 import { execute, parseDecision } from "./helpers.js";
+import { llm } from "./llm.js";
 
 const MAX_RETRIES = 3;
 
-export type action = "summarize" | "fix_grammer" | "unknown"
+export type action = "summarize" | "fix_grammer" | "save_to_file" | "initiate_web_server" | "stop_server"| "no_action" | "unknown"
 
 export interface decisionType {
     action: action
 }
 
-export async function agent(input: string) {
+
+export enum AgentActionType {
+    PROPOSAL,
+    RESULT
+}
+
+interface AgentResult {
+    type: AgentActionType;
+    output?: string | undefined;
+    action?: action;
+    message?: string;
+}
+
+export const DANGEROUS_ACTIONS = new Set([
+    "initiate_web_server",
+    "stop_web_server",
+]);
+
+export async function agent(input: string): Promise<AgentResult> {
+    const prompt = getprompt(input)
 
     for (let retry = 0; retry < MAX_RETRIES; retry++) {
-        const raw = await llm(`
-        Choose one option:
-        Actions:
-        - summarize
-        - fix_grammer
-
-        Respond ONLY as JSON:
-        {"action": "summarize" | "fix_grammer"}
-
-        If you are unsure, respond with:
-        { "action": "unknown" }
-
-        Input: 
-        ${input}
-
-        `)
+        const raw = await llm(prompt)
         const decision = parseDecision(raw)
 
-        if (decision) {
-            return execute(decision.action, input)
+        if (!decision) {
+            throw new Error("Invalid agent output");
         }
-        console.warn(`Retry ${retry}: invalid LLM output`);
+
+        if (DANGEROUS_ACTIONS.has(decision.action)) {
+            return {
+                type: AgentActionType.PROPOSAL,
+                action: decision.action,
+                message: `agent wants to perform ${decision.action}`
+            }
+        }
+
+        return {
+            type: AgentActionType.RESULT,
+            output: await execute(decision.action, input)
+        }
     }
 
     throw new Error("Agent failed after reties")
@@ -42,7 +58,22 @@ export async function agent(input: string) {
 
 }
 
-agent("fix the grammer").then((result) => {
-    console.log("AGENT OUTPUT:");
-    console.log(result);
-});
+const userInput = "just thinking out loud"
+const result = await agent(userInput)
+
+if (result.type === AgentActionType.PROPOSAL) {
+    console.log(result.message);
+    console.log("Type YES to confirm");
+
+    process.stdin.once("data", async (data) => {
+        if(data.toString().trim() === "YES") {
+            const output = await execute(result.action as action, userInput)
+            return output
+        } else {
+            console.log("Action cancelled");
+        }
+        process.exit(0);
+    })
+} else {
+    console.log(result.output);
+}

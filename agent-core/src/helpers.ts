@@ -1,13 +1,23 @@
-import { fixGrammar, summarize } from "./action.js";
+import { fixGrammar, save_to_file, summarize } from "./action.js";
 import type { action, decisionType } from "./agent.js";
+import { initiate_web_server, stop_server } from "./tools/server_handling.js";
 
 
-export function execute(action: action, input: string) {
+export async function execute(action: action, input: string) {
+    console.log("Executing action:", action);
     switch (action) {
         case "fix_grammer":
             return fixGrammar(input);
         case "summarize":
             return summarize(input);
+        case "save_to_file":
+            return await save_to_file(input);
+        case "initiate_web_server":
+            return await initiate_web_server()
+        case "stop_server":
+            return await stop_server();
+        case "no_action":
+            return "no action needed"
         case "unknown":
             return "I don't know how to handle this input.";
         default:
